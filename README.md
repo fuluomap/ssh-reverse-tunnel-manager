@@ -1,13 +1,15 @@
 # SSH Reverse Tunnel Manager
 
-A local web dashboard for keeping one or more SSH reverse tunnels alive. Add
-and manage tunnels in the browser instead of maintaining SSH command lines or
-configuration files. The manager reconnects after network interruptions and
-applies add, enable, disable, and delete operations while it is running.
+A Python desktop application for keeping one or more SSH reverse tunnels alive.
+Manage tunnels in a native Tkinter/ttk window instead of maintaining SSH
+command lines or configuration files. The manager reconnects after network
+interruptions and applies add, enable, disable, and delete operations while it
+is running.
 
 ## Features
 
-- Browser-based tunnel list and add form, served on `127.0.0.1` by default.
+- Native desktop interface built with Python's standard-library Tkinter/ttk.
+- Multi-select tunnel list for batch enable, disable, and delete operations.
 - Password, private-key (including encrypted keys), SSH agent, and default
   OpenSSH/AsyncSSH authentication.
 - Optional OpenSSH client config for host aliases and connection options.
@@ -18,8 +20,9 @@ applies add, enable, disable, and delete operations while it is running.
 
 ## Install and run
 
-Requires Python 3.10 or newer and an available secure OS keyring backend for
-password or key-passphrase authentication.
+Requires Python 3.10 or newer, Tk support in the Python installation, and an
+available secure OS keyring backend for password or key-passphrase
+authentication.
 
 ```bash
 python -m venv .venv
@@ -28,16 +31,17 @@ python -m pip install .
 python -m ssh_reverse_tunnel_manager
 ```
 
-Open <http://127.0.0.1:8765>. Keep the process running while tunnels are
-needed. Change the bind port with `--port`; the dashboard intentionally binds
-to loopback only.
+The desktop window opens directly. Keep the process running while tunnels are
+needed. On Linux distributions where Tk is packaged separately, install the
+system Tk package (often named `python3-tk`) before creating the virtual
+environment.
 
-On Windows, activate the virtual environment with `.venv\Scripts\activate`.
-The same command and dashboard URL work there.
+On Windows, activate the virtual environment with `.venv\Scripts\activate`;
+the same launch command opens the window.
 
 ## Add a tunnel
 
-Fill in the dashboard form:
+Fill in the form in the application window:
 
 - **SSH host**: server name or an alias from your SSH config.
 - **Remote listen address/port**: the address and port opened on the SSH

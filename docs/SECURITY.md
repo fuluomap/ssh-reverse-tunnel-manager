@@ -1,8 +1,7 @@
 # Security notes
 
-- The dashboard binds only to IPv4 loopback and rejects untrusted `Host` and
-  cross-origin requests. Do not expose it through a reverse proxy or bind it to
-  a LAN address without first adding authentication and HTTPS.
+- The application is a local desktop window and does not start an HTTP server
+  or expose a network control API.
 - Passwords and private-key passphrases are held in the OS keyring. If a secure
   keyring backend is not available, adding a tunnel that requires saved
   credentials fails rather than storing secrets in the database.
