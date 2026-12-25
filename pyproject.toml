@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ssh-reverse-tunnel-manager"
+version = "0.1.0"
+description = "A local dashboard for managing persistent SSH reverse tunnels"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "asyncssh>=2.20,<3",
+    "keyring>=25,<27",
+]
+
+[project.scripts]
+ssh-reverse-tunnel-manager = "ssh_reverse_tunnel_manager.app:main"
+
+[tool.setuptools.package-data]
+ssh_reverse_tunnel_manager = ["static/*.html"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

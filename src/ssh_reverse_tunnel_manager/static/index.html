@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSH Reverse Tunnel Manager</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10151d; color: #e8edf5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { padding: 26px max(24px, calc((100vw - 1120px) / 2)); background: #182230; border-bottom: 1px solid #2b394b; }
+    h1 { margin: 0; font-size: 1.45rem; }
+    header p { margin: 7px 0 0; color: #aab7c8; }
+    main { max-width: 1120px; margin: 24px auto; padding: 0 20px 36px; display: grid; gap: 20px; }
+    section { background: #182230; border: 1px solid #2b394b; border-radius: 12px; padding: 20px; }
+    h2 { font-size: 1.1rem; margin: 0 0 16px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+    label { display: grid; gap: 6px; font-size: .9rem; color: #cad5e3; }
+    input, select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #394a60; border-radius: 7px; background: #101721; color: #f3f6fb; font: inherit; }
+    input:focus, select:focus { outline: 2px solid #71a7ff; outline-offset: 1px; }
+    .wide { grid-column: 1 / -1; }
+    button { border: 0; border-radius: 7px; padding: 9px 13px; background: #3478e5; color: white; font: inherit; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #344357; }
+    button.danger { background: #8e3640; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .actions { display: flex; gap: 8px; align-items: center; margin-top: 15px; }
+    .notice { color: #9fb0c4; font-size: .86rem; line-height: 1.5; }
+    #message { min-height: 1.2em; margin: 10px 0 0; color: #ffbf80; }
+    .tunnels { display: grid; gap: 10px; }
+    .tunnel { border: 1px solid #2e3c4e; border-radius: 9px; padding: 14px; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 16px; align-items: center; }
+    .tunnel strong { font-size: 1rem; }
+    .route, .meta { color: #aab7c8; font-size: .87rem; overflow-wrap: anywhere; }
+    .meta { grid-column: 1 / -1; }
+    .tunnel-actions { display: flex; gap: 7px; }
+    .badge { display: inline-block; margin-left: 7px; padding: 2px 8px; border-radius: 99px; font-size: .75rem; background: #36465a; }
+    .badge.connected { background: #205a43; color: #b9f4d5; }
+    .badge.reconnecting, .badge.connecting { background: #695227; color: #ffdc9a; }
+    .empty { color: #aab7c8; padding: 10px 0; }
+    @media (max-width: 650px) { .grid { grid-template-columns: 1fr; } .wide { grid-column: auto; } .tunnel { grid-template-columns: 1fr; } .tunnel-actions { grid-row: auto; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SSH Reverse Tunnel Manager</h1>
+    <p>Manage persistent reverse tunnels from one local dashboard.</p>
+  </header>
+  <main>
+    <section>
+      <h2>Add a tunnel</h2>
+      <form id="tunnel-form">
+        <div class="grid">
+          <label>Tunnel name<input name="name" required maxlength="80" placeholder="home-lab-web"></label>
+          <label>SSH host or config alias<input name="ssh_host" required placeholder="bastion.example.com"></label>
+          <label>SSH port (optional)<input name="ssh_port" type="number" min="1" max="65535" placeholder="22"></label>
+          <label>SSH username<input name="username" placeholder="admin"></label>
+          <label>Remote listen address<input name="remote_host" value="127.0.0.1" required></label>
+          <label>Remote listen port<input name="remote_port" type="number" min="1" max="65535" required placeholder="9000"></label>
+          <label>Local destination address<input name="local_host" value="127.0.0.1" required></label>
+          <label>Local destination port<input name="local_port" type="number" min="1" max="65535" required placeholder="3000"></label>
+          <label>Authentication
+            <select name="auth_method" id="auth-method">
+              <option value="default">Default SSH config / keys</option>
+              <option value="agent">SSH agent</option>
+              <option value="key">Private key file</option>
+              <option value="password">Password</option>
+            </select>
+          </label>
+          <label>OpenSSH config file (optional)<input name="ssh_config_file" placeholder="~/.ssh/config"></label>
+          <label id="key-file-field" hidden>Private key file<input name="key_file" placeholder="~/.ssh/id_ed25519"></label>
+          <label id="password-field" hidden>Password<input name="password" type="password" autocomplete="new-password"></label>
+          <label id="passphrase-field" hidden>Key passphrase (optional)<input name="passphrase" type="password" autocomplete="new-password"></label>
+        </div>
+        <p class="notice">Passwords and key passphrases are saved in your OS keyring. Host-key verification is enabled. Binding the remote address to 0.0.0.0 can expose the forwarded port beyond the SSH server.</p>
+        <div class="actions"><button type="submit">Add tunnel</button></div>
+        <p id="message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <section>
+      <h2>Tunnels</h2>
+      <div id="tunnels" class="tunnels"><div class="empty">Loading…</div></div>
+    </section>
+  </main>
+  <script>
+    const form = document.querySelector("#tunnel-form");
+    const authMethod = document.querySelector("#auth-method");
+    const message = document.querySelector("#message");
+    const tunnelsElement = document.querySelector("#tunnels");
+
+    function updateAuthFields() {
+      for (const [selector, visible] of [
+        ["#key-file-field", authMethod.value === "key"],
+        ["#password-field", authMethod.value === "password"],
+        ["#passphrase-field", authMethod.value === "key"]
+      ]) {
+        const field = document.querySelector(selector);
+        field.hidden = !visible;
+        field.querySelector("input").disabled = !visible;
+        if (!visible) field.querySelector("input").value = "";
+      }
+    }
+    authMethod.addEventListener("change", updateAuthFields);
+
+    async function request(path, options = {}) {
+      const response = await fetch(path, {
+        ...options,
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Request failed.");
+      return result;
+    }
+
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    async function refresh() {
+      try {
+        const result = await request("/api/tunnels");
+        tunnelsElement.replaceChildren();
+        if (!result.tunnels.length) {
+          tunnelsElement.append(element("div", "empty", "No tunnels yet. Add one above."));
+          return;
+        }
+        for (const tunnel of result.tunnels) {
+          const row = element("article", "tunnel");
+          const info = element("div");
+          const title = element("strong", "", tunnel.name);
+          const status = tunnel.status || { state: tunnel.enabled ? "connecting" : "stopped" };
+          const badge = element("span", `badge ${status.state}`, status.state);
+          title.append(badge);
+          info.append(title);
+          info.append(element("div", "route",
+            `${tunnel.remote_host}:${tunnel.remote_port} → ${tunnel.local_host}:${tunnel.local_port}`));
+          const actions = element("div", "tunnel-actions");
+          const toggle = element("button", "secondary", tunnel.enabled ? "Disable" : "Enable");
+          toggle.addEventListener("click", async () => {
+            await request(`/api/tunnels/${tunnel.id}`, {
+              method: "PATCH", body: JSON.stringify({ enabled: !tunnel.enabled })
+            });
+            await refresh();
+          });
+          const remove = element("button", "danger", "Delete");
+          remove.addEventListener("click", async () => {
+            if (!confirm(`Delete tunnel “${tunnel.name}”?`)) return;
+            await request(`/api/tunnels/${tunnel.id}`, { method: "DELETE" });
+            await refresh();
+          });
+          actions.append(toggle, remove);
+          row.append(info, actions);
+          const meta = [];
+          if (tunnel.username) meta.push(`SSH user: ${tunnel.username}`);
+          if (status.attempts) meta.push(`Connection attempts: ${status.attempts}`);
+          if (status.error) meta.push(status.error);
+          if (!tunnel.enabled) meta.push("Disabled");
+          if (meta.length) row.append(element("div", "meta", meta.join(" · ")));
+          tunnelsElement.append(row);
+        }
+      } catch (error) {
+        tunnelsElement.replaceChildren(element("div", "empty", error.message));
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      message.textContent = "";
+      const values = Object.fromEntries(new FormData(form).entries());
+      for (const key of ["ssh_port", "remote_port", "local_port"]) {
+        if (values[key] === "") delete values[key];
+        else if (values[key] !== undefined) values[key] = Number(values[key]);
+      }
+      try {
+        await request("/api/tunnels", { method: "POST", body: JSON.stringify(values) });
+        form.reset();
+        form.elements.remote_host.value = "127.0.0.1";
+        form.elements.local_host.value = "127.0.0.1";
+        updateAuthFields();
+        message.textContent = "Tunnel added.";
+        await refresh();
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+
+    updateAuthFields();
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>
