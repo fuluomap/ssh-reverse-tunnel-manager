@@ -203,7 +203,7 @@ class TunnelManagerApp:
         except Exception as error:
             if credentials_saved:
                 delete_credentials(tunnel_id)
-            LOGGER.exception("Unable to add tunnel.")
+            LOGGER.exception("添加隧道失败。")
             messagebox.showerror("添加失败", str(error), parent=self.root)
             return
 
@@ -257,7 +257,7 @@ class TunnelManagerApp:
             tunnels = self.store.list_tunnels()
             statuses = self.manager.statuses()
         except Exception:
-            LOGGER.exception("Unable to refresh tunnel list.")
+            LOGGER.exception("读取隧道列表失败。")
             self.message.set("读取隧道列表失败，请查看日志。")
             self.root.after(1000, self.refresh)
             return

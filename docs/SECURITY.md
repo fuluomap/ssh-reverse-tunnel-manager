@@ -1,17 +1,12 @@
-# Security notes
+# 安全说明
 
-- The application is a local desktop window and does not start an HTTP server
-  or expose a network control API.
-- Passwords and private-key passphrases are held in the OS keyring. If a secure
-  keyring backend is not available, adding a tunnel that requires saved
-  credentials fails rather than storing secrets in the database.
-- The SQLite database contains connection metadata (including host names,
-  user names, and key paths) and is created with owner-only permissions on
-  POSIX systems.
-- SSH host-key checking is left enabled. Do not disable it to work around
-  server setup errors.
-- A remote bind address such as `0.0.0.0` can make the forwarded service
-  reachable by other hosts, subject to server configuration and firewall
-  rules. Prefer `127.0.0.1` unless broader exposure is intentional.
-- Treat the manager process and the logged-in OS account as trusted. Any
-  process running as that user may be able to access the keyring.
+- 程序使用本地桌面窗口，不会启动 HTTP 服务，也不会开放网络控制接口。
+- 密码和私钥口令保存在操作系统密钥库中。若没有可用的安全密钥库后端，需要保存凭据的
+  隧道将无法添加；程序不会退回到明文数据库存储。
+- SQLite 数据库只保存连接元数据（例如主机名、用户名和密钥路径）；在 POSIX 系统上，
+  数据库文件权限限制为仅所有者可读写。
+- SSH 主机密钥校验始终开启。不要通过关闭校验来绕过服务器配置问题。
+- 远程监听地址设为 `0.0.0.0` 后，转发服务可能对 SSH 服务器以外的主机开放，实际可达性
+  还取决于服务器配置和防火墙。除非明确需要外部访问，否则建议使用 `127.0.0.1`。
+- 请将程序及当前操作系统账户视为可信主体。以同一用户身份运行的其他进程可能访问该用户
+  的密钥库。

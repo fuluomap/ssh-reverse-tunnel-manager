@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ssh-reverse-tunnel-manager"
 version = "0.1.0"
-description = "A desktop application for managing persistent SSH reverse tunnels"
+description = "用于管理持久 SSH 反向隧道的桌面应用"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

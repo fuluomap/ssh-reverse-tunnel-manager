@@ -23,9 +23,14 @@ def default_data_dir() -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Manage persistent SSH reverse tunnels."
+        description="管理持久运行的 SSH 反向隧道。"
     )
-    parser.add_argument("--data-dir", type=Path, default=default_data_dir())
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=default_data_dir(),
+        help="程序数据目录（默认使用当前用户的数据目录）。",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(

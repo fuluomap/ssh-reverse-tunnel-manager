@@ -55,11 +55,11 @@ class TunnelDatabaseTests(unittest.TestCase):
             "remote_port": 9000,
             "local_port": 3000,
         }
-        with self.assertRaisesRegex(ValueError, "remote_port"):
+        with self.assertRaisesRegex(ValueError, "远程监听端口"):
             parse_tunnel({**base, "remote_port": 70000}, "id")
-        with self.assertRaisesRegex(ValueError, "password is required"):
+        with self.assertRaisesRegex(ValueError, "SSH 密码"):
             parse_tunnel({**base, "auth_method": "password"}, "id")
-        with self.assertRaisesRegex(ValueError, "private key file is required"):
+        with self.assertRaisesRegex(ValueError, "私钥文件"):
             parse_tunnel({**base, "auth_method": "key"}, "id")
 
     def test_duplicate_names_are_rejected(self):

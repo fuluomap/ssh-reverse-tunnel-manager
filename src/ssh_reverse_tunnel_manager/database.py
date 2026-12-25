@@ -155,17 +155,33 @@ class TunnelStore:
 
 def parse_tunnel(payload: object, tunnel_id: str) -> tuple[Tunnel, dict[str, str]]:
     if not isinstance(payload, dict):
-        raise ValueError("Expected a JSON object.")
+        raise ValueError("隧道信息格式无效。")
+
+    field_names = {
+        "name": "隧道名称",
+        "ssh_host": "SSH 主机",
+        "ssh_port": "SSH 端口",
+        "username": "SSH 用户名",
+        "remote_host": "远程监听地址",
+        "remote_port": "远程监听端口",
+        "local_host": "本地目标地址",
+        "local_port": "本地目标端口",
+        "auth_method": "认证方式",
+        "key_file": "私钥文件",
+        "ssh_config_file": "SSH 配置文件",
+        "password": "SSH 密码",
+        "passphrase": "私钥口令",
+    }
 
     def text(key: str, *, required: bool = False, default: str = "") -> str | None:
         value = payload.get(key, default)
         if value is None and not required:
             return None
         if not isinstance(value, str):
-            raise ValueError(f"{key} must be text.")
+            raise ValueError(f"“{field_names[key]}”必须是文本。")
         value = value.strip()
         if required and not value:
-            raise ValueError(f"{key} is required.")
+            raise ValueError(f"请填写“{field_names[key]}”。")
         return value or None
 
     def port(key: str, *, optional: bool = False) -> int | None:
@@ -173,13 +189,15 @@ def parse_tunnel(payload: object, tunnel_id: str) -> tuple[Tunnel, dict[str, str
         if optional and (raw is None or raw == ""):
             return None
         if isinstance(raw, bool):
-            raise ValueError(f"{key} must be a port from 1 to 65535.")
+            raise ValueError(f"“{field_names[key]}”必须是 1 到 65535 之间的端口号。")
         try:
             value = int(raw)
         except (TypeError, ValueError) as error:
-            raise ValueError(f"{key} must be a port from 1 to 65535.") from error
+            raise ValueError(
+                f"“{field_names[key]}”必须是 1 到 65535 之间的端口号。"
+            ) from error
         if not 1 <= value <= 65535:
-            raise ValueError(f"{key} must be a port from 1 to 65535.")
+            raise ValueError(f"“{field_names[key]}”必须是 1 到 65535 之间的端口号。")
         return value
 
     name = text("name", required=True)
@@ -191,19 +209,19 @@ def parse_tunnel(payload: object, tunnel_id: str) -> tuple[Tunnel, dict[str, str
     ssh_config_file = text("ssh_config_file")
     username = text("username")
     if auth_method not in {"default", "agent", "key", "password"}:
-        raise ValueError("Authentication must be default, agent, key, or password.")
+        raise ValueError("请选择默认 SSH、SSH agent、私钥或密码认证方式。")
     if auth_method == "key" and not key_file:
-        raise ValueError("A private key file is required for key authentication.")
+        raise ValueError("使用私钥认证时必须选择私钥文件。")
 
     credentials = {}
     for key in ("password", "passphrase"):
         value = payload.get(key, "")
         if not isinstance(value, str):
-            raise ValueError(f"{key} must be text.")
+            raise ValueError(f"“{field_names[key]}”必须是文本。")
         if value:
             credentials[key] = value
     if auth_method == "password" and "password" not in credentials:
-        raise ValueError("A password is required for password authentication.")
+        raise ValueError("使用密码认证时必须填写 SSH 密码。")
 
     return (
         Tunnel(

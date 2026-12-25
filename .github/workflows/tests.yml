@@ -1,4 +1,4 @@
-name: tests
+name: 测试
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
 
 jobs:
   unittest:
+    name: Python ${{ matrix.python-version }} 单元测试
     runs-on: ubuntu-latest
     strategy:
       matrix:

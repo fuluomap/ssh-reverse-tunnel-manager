@@ -53,7 +53,7 @@ class TunnelManager:
         )
         self._thread.start()
         if not self._ready.wait(timeout=5):
-            raise RuntimeError("Tunnel manager did not start.")
+            raise RuntimeError("隧道管理器未能启动。")
 
     def _run_loop(self) -> None:
         loop = asyncio.new_event_loop()
@@ -73,7 +73,7 @@ class TunnelManager:
             self._loop.call_soon_threadsafe(self._stop_event.set)
         self._thread.join(timeout=10)
         if self._thread.is_alive():
-            raise RuntimeError("Tunnel manager did not stop cleanly.")
+            raise RuntimeError("隧道管理器未能正常停止。")
 
     def statuses(self) -> dict[str, dict]:
         with self._status_lock:
@@ -86,7 +86,7 @@ class TunnelManager:
                     tunnels = await asyncio.to_thread(self.store.list_tunnels)
                     await self._reconcile(tunnels)
                 except Exception:
-                    LOGGER.exception("Unable to reconcile tunnel list.")
+                    LOGGER.exception("无法同步隧道列表。")
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=POLL_SECONDS)
                 except asyncio.TimeoutError:
@@ -130,7 +130,7 @@ class TunnelManager:
                         tunnel.local_port,
                     )
                     LOGGER.info(
-                        "Tunnel %s connected: %s:%s -> %s:%s",
+                        "隧道“%s”已连接：%s:%s → %s:%s",
                         tunnel.name,
                         tunnel.remote_host,
                         tunnel.remote_port,
@@ -143,12 +143,12 @@ class TunnelManager:
                         {"state": "connected", "attempts": attempts, "error": None},
                     )
                     await listener.wait_closed()
-                    raise ConnectionError("SSH reverse forwarding closed.")
+                    raise ConnectionError("SSH 反向转发连接已关闭。")
             except asyncio.CancelledError:
                 raise
             except Exception as error:
                 message = f"{type(error).__name__}: {error}"
-                LOGGER.warning("Tunnel %s disconnected: %s", tunnel.name, message)
+                LOGGER.warning("隧道“%s”已断开：%s", tunnel.name, message)
                 self._set_status(
                     tunnel.id,
                     {"state": "reconnecting", "attempts": attempts, "error": message},
@@ -169,7 +169,7 @@ class TunnelManager:
         if tunnel.auth_method == "agent":
             agent_path = os.environ.get("SSH_AUTH_SOCK")
             if not agent_path:
-                raise ValueError("SSH_AUTH_SOCK is not set; no SSH agent is available.")
+                raise ValueError("未设置 SSH_AUTH_SOCK，当前没有可用的 SSH agent。")
             options.update(agent_path=agent_path, client_keys=[])
         elif tunnel.auth_method == "key":
             options.update(
@@ -183,7 +183,7 @@ class TunnelManager:
             credentials = TunnelManager._credentials(tunnel.id)
             password = credentials.get("password")
             if not password:
-                raise ValueError("Password is missing from the OS keyring.")
+                raise ValueError("系统密钥库中没有保存 SSH 密码。")
             options.update(
                 password=password,
                 preferred_auth=["password"],
@@ -199,7 +199,7 @@ class TunnelManager:
             return {}
         value = json.loads(stored)
         if not isinstance(value, dict):
-            raise ValueError("Stored credentials have an invalid format.")
+            raise ValueError("系统密钥库中的凭据格式无效。")
         return value
 
     def _set_status(self, tunnel_id: str, status: dict) -> None:
