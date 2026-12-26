@@ -41,6 +41,7 @@ jobs:
           --collect-all keyring
           --hidden-import keyring.backends.Windows
           --copy-metadata keyring
+          --paths src
           src/ssh_reverse_tunnel_manager/__main__.py
 
       - name: 组装下载包并计算校验值

@@ -1,4 +1,4 @@
-from .app import main
+from ssh_reverse_tunnel_manager.app import main
 
 
 if __name__ == "__main__":
