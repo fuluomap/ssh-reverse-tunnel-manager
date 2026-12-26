@@ -25,6 +25,26 @@ def store_credentials(tunnel_id: str, credentials: dict[str, str]) -> None:
         ) from error
 
 
+def get_credentials(tunnel_id: str) -> dict[str, str]:
+    stored = keyring.get_password(KEYRING_SERVICE, tunnel_id)
+    if not stored:
+        return {}
+    credentials = json.loads(stored)
+    if not isinstance(credentials, dict) or not all(
+        isinstance(key, str) and isinstance(value, str)
+        for key, value in credentials.items()
+    ):
+        raise ValueError("系统密钥库中的凭据格式无效。")
+    return credentials
+
+
+def replace_credentials(tunnel_id: str, credentials: dict[str, str]) -> None:
+    if credentials:
+        store_credentials(tunnel_id, credentials)
+    else:
+        delete_credentials(tunnel_id)
+
+
 def delete_credentials(tunnel_id: str) -> None:
     try:
         keyring.delete_password(KEYRING_SERVICE, tunnel_id)

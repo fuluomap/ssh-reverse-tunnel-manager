@@ -76,6 +76,51 @@ class TunnelDatabaseTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.store.add_tunnel(replace(tunnel, id="second"))
 
+    def test_update_tunnel_changes_route_without_changing_identity_or_enabled_state(self):
+        tunnel, _ = parse_tunnel(
+            {
+                "name": "home",
+                "ssh_host": "bastion.example",
+                "remote_port": 9000,
+                "local_port": 3000,
+            },
+            "edit-id",
+        )
+        self.store.add_tunnel(tunnel)
+        self.store.set_enabled("edit-id", False)
+
+        updated = replace(
+            tunnel,
+            name="home-web",
+            remote_port=9443,
+            local_port=8443,
+            enabled=False,
+        )
+        self.assertTrue(self.store.update_tunnel(updated))
+        saved = self.store.get_tunnel("edit-id")
+        self.assertEqual(saved.id, "edit-id")
+        self.assertEqual(saved.name, "home-web")
+        self.assertEqual(saved.remote_port, 9443)
+        self.assertEqual(saved.local_port, 8443)
+        self.assertFalse(saved.enabled)
+        self.assertFalse(self.store.update_tunnel(replace(updated, id="missing")))
+
+    def test_password_may_be_omitted_when_editing_existing_password_tunnel(self):
+        payload = {
+            "name": "home",
+            "ssh_host": "bastion.example",
+            "remote_port": 9000,
+            "local_port": 3000,
+            "auth_method": "password",
+        }
+        with self.assertRaisesRegex(ValueError, "SSH 密码"):
+            parse_tunnel(payload, "id")
+        tunnel, credentials = parse_tunnel(
+            payload, "id", allow_missing_password=True
+        )
+        self.assertEqual(tunnel.auth_method, "password")
+        self.assertEqual(credentials, {})
+
 
 if __name__ == "__main__":
     unittest.main()

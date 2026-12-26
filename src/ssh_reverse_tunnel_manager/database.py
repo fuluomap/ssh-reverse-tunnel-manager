@@ -119,6 +119,35 @@ class TunnelStore:
                 ),
             )
 
+    def update_tunnel(self, tunnel: Tunnel) -> bool:
+        with self._connection() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE tunnels SET
+                    name = ?, ssh_host = ?, ssh_port = ?, username = ?,
+                    remote_host = ?, remote_port = ?, local_host = ?,
+                    local_port = ?, auth_method = ?, key_file = ?,
+                    ssh_config_file = ?, enabled = ?
+                WHERE id = ?
+                """,
+                (
+                    tunnel.name,
+                    tunnel.ssh_host,
+                    tunnel.ssh_port,
+                    tunnel.username,
+                    tunnel.remote_host,
+                    tunnel.remote_port,
+                    tunnel.local_host,
+                    tunnel.local_port,
+                    tunnel.auth_method,
+                    tunnel.key_file,
+                    tunnel.ssh_config_file,
+                    int(tunnel.enabled),
+                    tunnel.id,
+                ),
+            )
+        return cursor.rowcount > 0
+
     def set_enabled(self, tunnel_id: str, enabled: bool) -> bool:
         with self._connection() as connection:
             cursor = connection.execute(
@@ -153,7 +182,9 @@ class TunnelStore:
         )
 
 
-def parse_tunnel(payload: object, tunnel_id: str) -> tuple[Tunnel, dict[str, str]]:
+def parse_tunnel(
+    payload: object, tunnel_id: str, *, allow_missing_password: bool = False
+) -> tuple[Tunnel, dict[str, str]]:
     if not isinstance(payload, dict):
         raise ValueError("隧道信息格式无效。")
 
@@ -220,7 +251,11 @@ def parse_tunnel(payload: object, tunnel_id: str) -> tuple[Tunnel, dict[str, str
             raise ValueError(f"“{field_names[key]}”必须是文本。")
         if value:
             credentials[key] = value
-    if auth_method == "password" and "password" not in credentials:
+    if (
+        auth_method == "password"
+        and "password" not in credentials
+        and not allow_missing_password
+    ):
         raise ValueError("使用密码认证时必须填写 SSH 密码。")
 
     return (

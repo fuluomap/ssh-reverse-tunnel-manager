@@ -4,9 +4,14 @@ import logging
 import sqlite3
 import tkinter as tk
 import uuid
+from dataclasses import replace
 from tkinter import filedialog, messagebox, ttk
 
-from .credentials import delete_credentials, store_credentials
+from .credentials import (
+    delete_credentials,
+    get_credentials,
+    replace_credentials,
+)
 from .database import TunnelStore, parse_tunnel
 from .manager import TunnelManager
 
@@ -19,207 +24,476 @@ AUTH_METHODS = {
 }
 
 
-class TunnelManagerApp:
-    def __init__(self, root: tk.Tk, store: TunnelStore, manager: TunnelManager):
-        self.root = root
-        self.store = store
-        self.manager = manager
+class TunnelDialog(tk.Toplevel):
+    def __init__(self, parent: tk.Misc, tunnel=None):
+        super().__init__(parent)
+        self.tunnel = tunnel
+        self.payload: dict[str, str] | None = None
         self.variables: dict[str, tk.StringVar] = {}
-        self.inputs: dict[str, tk.Widget] = {}
-        self.tree: ttk.Treeview
-        self.message = tk.StringVar()
+        self.entries: dict[str, ttk.Entry] = {}
 
-        root.title("SSH 反向隧道管理器")
-        root.geometry("1120x740")
-        root.minsize(850, 580)
-        root.columnconfigure(0, weight=1)
-        root.rowconfigure(1, weight=1)
-        root.protocol("WM_DELETE_WINDOW", self._close)
+        self.title("编辑隧道" if tunnel else "添加隧道")
+        self.transient(parent)
+        self.resizable(False, False)
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+        self.bind("<Escape>", lambda _event: self.destroy())
 
-        self._build_form()
-        self._build_tunnel_list()
-        ttk.Label(root, textvariable=self.message, anchor="w").grid(
-            row=2, column=0, sticky="ew", padx=12, pady=(0, 8)
+        card = ttk.Frame(self, padding=(24, 20))
+        card.grid(sticky="nsew")
+        card.columnconfigure(1, weight=1)
+        card.columnconfigure(3, weight=1)
+        ttk.Label(
+            card,
+            text="编辑隧道" if tunnel else "新建隧道",
+            style="DialogTitle.TLabel",
+        ).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 4))
+        ttk.Label(
+            card,
+            text="连接信息可随时修改；密码和私钥口令由系统密钥库单独保管。",
+            style="Muted.TLabel",
+        ).grid(row=1, column=0, columnspan=4, sticky="w", pady=(0, 16))
+
+        self._entry(card, 2, 0, "隧道名称", "name")
+        self._entry(card, 2, 1, "SSH 主机 / 别名", "ssh_host")
+        self._entry(card, 3, 0, "SSH 端口（可选）", "ssh_port")
+        self._entry(card, 3, 1, "SSH 用户名", "username")
+        self._entry(card, 4, 0, "远程监听地址", "remote_host", "127.0.0.1")
+        self._entry(card, 4, 1, "远程监听端口", "remote_port")
+        self._entry(card, 5, 0, "本地目标地址", "local_host", "127.0.0.1")
+        self._entry(card, 5, 1, "本地目标端口", "local_port")
+        self._auth_selector(card, 6, 0)
+        self._entry(card, 6, 1, "SSH 配置文件（可选）", "ssh_config_file")
+        self._file_entry(card, 7, 0, "私钥文件", "key_file")
+        self._entry(
+            card,
+            7,
+            1,
+            "SSH 密码",
+            "password",
+            show="●",
+            hint="留空可保留当前密码" if tunnel else None,
         )
-        self.refresh()
-
-    def _build_form(self) -> None:
-        frame = ttk.LabelFrame(self.root, text="添加隧道")
-        frame.grid(row=0, column=0, sticky="ew", padx=12, pady=12)
-        for column in (1, 3):
-            frame.columnconfigure(column, weight=1)
-
-        self._add_entry(frame, 0, 0, "隧道名称", "name")
-        self._add_entry(frame, 0, 1, "SSH 主机 / 别名", "ssh_host")
-        self._add_entry(frame, 1, 0, "SSH 端口（可选）", "ssh_port")
-        self._add_entry(frame, 1, 1, "SSH 用户名", "username")
-        self._add_entry(frame, 2, 0, "远程监听地址", "remote_host", "127.0.0.1")
-        self._add_entry(frame, 2, 1, "远程监听端口", "remote_port")
-        self._add_entry(frame, 3, 0, "本地目标地址", "local_host", "127.0.0.1")
-        self._add_entry(frame, 3, 1, "本地目标端口", "local_port")
-        self._add_auth_selector(frame, 4, 0)
-        self._add_entry(frame, 4, 1, "SSH 配置文件（可选）", "ssh_config_file")
-        self._add_file_entry(frame, 5, 0, "私钥文件", "key_file")
-        self._add_entry(frame, 5, 1, "SSH 密码", "password", show="*")
-        self._add_entry(frame, 6, 0, "私钥口令（可选）", "passphrase", show="*")
-
-        note = (
-            "密码和私钥口令仅保存在系统密钥库。远程监听地址使用 0.0.0.0 "
-            "可能会将服务暴露给 SSH 服务器以外的主机。"
+        self._entry(
+            card,
+            8,
+            0,
+            "私钥口令（可选）",
+            "passphrase",
+            show="●",
+            hint="留空可保留当前口令" if tunnel else None,
         )
-        ttk.Label(frame, text=note, wraplength=1050).grid(
-            row=7, column=0, columnspan=4, sticky="w", padx=8, pady=(7, 2)
+        ttk.Label(
+            card,
+            text="远程监听使用 0.0.0.0 会允许其他主机尝试访问该端口。",
+            style="Muted.TLabel",
+        ).grid(row=17, column=0, columnspan=4, sticky="w", pady=(10, 8))
+
+        buttons = ttk.Frame(card)
+        buttons.grid(row=18, column=0, columnspan=4, sticky="e", pady=(8, 0))
+        ttk.Button(buttons, text="取消", command=self.destroy).pack(
+            side="right", padx=(8, 0)
         )
-        ttk.Button(frame, text="添加隧道", command=self.add_tunnel).grid(
-            row=8, column=0, columnspan=4, sticky="e", padx=8, pady=8
-        )
+        ttk.Button(
+            buttons,
+            text="保存修改" if tunnel else "添加隧道",
+            style="Primary.TButton",
+            command=self._accept,
+        ).pack(side="right")
+
+        self._populate(tunnel)
         self._update_auth_fields()
+        self.grab_set()
+        self.after(50, self._center)
+        self.wait_window()
 
-    def _add_entry(
+    def _center(self) -> None:
+        self.update_idletasks()
+        parent = self.master
+        x = parent.winfo_rootx() + (parent.winfo_width() - self.winfo_width()) // 2
+        y = parent.winfo_rooty() + (parent.winfo_height() - self.winfo_height()) // 2
+        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+
+    def _label(self, parent: ttk.Frame, row: int, pair: int, text: str) -> ttk.Label:
+        label = ttk.Label(parent, text=text, style="Field.TLabel")
+        label.grid(
+            row=row * 2 - 2,
+            column=pair * 2,
+            sticky="w",
+            padx=(0, 8),
+            pady=(7, 4),
+        )
+        return label
+
+    def _entry(
         self,
-        parent: ttk.LabelFrame,
+        parent: ttk.Frame,
         row: int,
         pair: int,
         label: str,
         key: str,
         default: str = "",
         show: str | None = None,
+        hint: str | None = None,
     ) -> None:
+        if hint:
+            label = f"{label}（{hint}）"
+        self._label(parent, row, pair, label)
         self.variables[key] = tk.StringVar(value=default)
-        column = pair * 2
-        ttk.Label(parent, text=label).grid(
-            row=row, column=column, sticky="w", padx=(8, 5), pady=5
-        )
         entry = ttk.Entry(parent, textvariable=self.variables[key], show=show)
-        entry.grid(row=row, column=column + 1, sticky="ew", padx=(0, 10), pady=5)
-        self.inputs[key] = entry
+        entry.grid(row=row * 2 - 1, column=pair * 2, columnspan=2, sticky="ew", padx=(0, 12))
+        self.entries[key] = entry
 
-    def _add_file_entry(
-        self, parent: ttk.LabelFrame, row: int, pair: int, label: str, key: str
+    def _file_entry(
+        self, parent: ttk.Frame, row: int, pair: int, label: str, key: str
     ) -> None:
+        self._label(parent, row, pair, label)
         self.variables[key] = tk.StringVar()
-        column = pair * 2
-        ttk.Label(parent, text=label).grid(
-            row=row, column=column, sticky="w", padx=(8, 5), pady=5
-        )
         field = ttk.Frame(parent)
-        field.grid(row=row, column=column + 1, sticky="ew", padx=(0, 10), pady=5)
+        field.grid(
+            row=row * 2 - 1, column=pair * 2, columnspan=2, sticky="ew", padx=(0, 12)
+        )
         field.columnconfigure(0, weight=1)
         entry = ttk.Entry(field, textvariable=self.variables[key])
         entry.grid(row=0, column=0, sticky="ew")
-        ttk.Button(field, text="浏览…", command=self._choose_key_file).grid(
-            row=0, column=1, padx=(5, 0)
+        ttk.Button(field, text="选择…", command=self._choose_key_file).grid(
+            row=0, column=1, padx=(6, 0)
         )
-        self.inputs[key] = entry
+        self.entries[key] = entry
 
-    def _add_auth_selector(self, parent: ttk.LabelFrame, row: int, pair: int) -> None:
-        key = "auth_method"
-        self.variables[key] = tk.StringVar(value="默认 SSH 配置 / 密钥")
-        column = pair * 2
-        ttk.Label(parent, text="认证方式").grid(
-            row=row, column=column, sticky="w", padx=(8, 5), pady=5
-        )
+    def _auth_selector(self, parent: ttk.Frame, row: int, pair: int) -> None:
+        self._label(parent, row, pair, "认证方式")
+        self.variables["auth_method"] = tk.StringVar(value=next(iter(AUTH_METHODS)))
         selector = ttk.Combobox(
             parent,
-            textvariable=self.variables[key],
+            textvariable=self.variables["auth_method"],
             state="readonly",
             values=tuple(AUTH_METHODS),
         )
-        selector.grid(row=row, column=column + 1, sticky="ew", padx=(0, 10), pady=5)
+        selector.grid(
+            row=row * 2 - 1,
+            column=pair * 2,
+            columnspan=2,
+            sticky="ew",
+            padx=(0, 12),
+        )
         selector.bind("<<ComboboxSelected>>", self._update_auth_fields)
-        self.inputs[key] = selector
 
-    def _build_tunnel_list(self) -> None:
-        frame = ttk.LabelFrame(self.root, text="隧道列表（可多选）")
-        frame.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
-        frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(0, weight=1)
-
-        columns = ("name", "ssh", "route", "auth", "status")
-        self.tree = ttk.Treeview(
-            frame, columns=columns, show="headings", selectmode="extended"
+    def _populate(self, tunnel) -> None:
+        if not tunnel:
+            return
+        for key in (
+            "name",
+            "ssh_host",
+            "username",
+            "remote_host",
+            "remote_port",
+            "local_host",
+            "local_port",
+            "key_file",
+            "ssh_config_file",
+        ):
+            value = getattr(tunnel, key)
+            self.variables[key].set("" if value is None else str(value))
+        self.variables["ssh_port"].set(
+            "" if tunnel.ssh_port is None else str(tunnel.ssh_port)
         )
-        headings = {
-            "name": ("名称", 150),
-            "ssh": ("SSH 主机", 190),
-            "route": ("远程端口 → 本地目标", 290),
-            "auth": ("认证方式", 125),
-            "status": ("状态", 270),
-        }
-        for column, (title, width) in headings.items():
-            self.tree.heading(column, text=title)
-            self.tree.column(column, width=width, minwidth=80, anchor="w")
-        self.tree.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=8)
-
-        scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
-        scrollbar.grid(row=0, column=1, sticky="ns", padx=(0, 8), pady=8)
-        self.tree.configure(yscrollcommand=scrollbar.set)
-
-        actions = ttk.Frame(frame)
-        actions.grid(row=1, column=0, columnspan=2, sticky="ew", padx=8, pady=(0, 8))
-        ttk.Button(actions, text="刷新", command=self.refresh).pack(side="left")
-        ttk.Button(actions, text="启用 / 停用所选", command=self.toggle_selected).pack(
-            side="left", padx=6
+        label = next(
+            name for name, method in AUTH_METHODS.items() if method == tunnel.auth_method
         )
-        ttk.Button(actions, text="删除所选", command=self.delete_selected).pack(
-            side="left"
-        )
+        self.variables["auth_method"].set(label)
 
     def _update_auth_fields(self, _event=None) -> None:
         method = AUTH_METHODS.get(self.variables["auth_method"].get(), "default")
-        enabled_fields = {
+        enabled = {
             "key_file": method == "key",
             "password": method == "password",
             "passphrase": method == "key",
         }
-        for key, enabled in enabled_fields.items():
-            self.inputs[key].configure(state="normal" if enabled else "disabled")
-            if not enabled:
-                self.variables[key].set("")
+        for key, active in enabled.items():
+            self.entries[key].configure(state="normal" if active else "disabled")
 
     def _choose_key_file(self) -> None:
-        path = filedialog.askopenfilename(title="选择 SSH 私钥")
+        path = filedialog.askopenfilename(parent=self, title="选择 SSH 私钥")
         if path:
             self.variables["key_file"].set(path)
 
-    def add_tunnel(self) -> None:
-        payload = {key: value.get().strip() for key, value in self.variables.items()}
-        payload["auth_method"] = AUTH_METHODS.get(payload["auth_method"], "default")
-        tunnel_id = str(uuid.uuid4())
-        credentials_saved = False
-        try:
-            tunnel, credentials = parse_tunnel(payload, tunnel_id)
-            credentials_saved = bool(credentials)
-            store_credentials(tunnel_id, credentials)
-            self.store.add_tunnel(tunnel)
-        except ValueError as error:
-            messagebox.showerror("输入无效", str(error), parent=self.root)
-            return
-        except sqlite3.IntegrityError:
-            if credentials_saved:
-                delete_credentials(tunnel_id)
-            messagebox.showerror("添加失败", "隧道名称已存在。", parent=self.root)
-            return
-        except Exception as error:
-            if credentials_saved:
-                delete_credentials(tunnel_id)
-            LOGGER.exception("添加隧道失败。")
-            messagebox.showerror("添加失败", str(error), parent=self.root)
-            return
+    def _accept(self) -> None:
+        self.payload = {
+            key: variable.get().strip()
+            for key, variable in self.variables.items()
+        }
+        self.payload["auth_method"] = AUTH_METHODS.get(
+            self.payload["auth_method"], "default"
+        )
+        self.destroy()
 
-        self._clear_form()
-        self.message.set(f"已添加隧道“{tunnel.name}”，正在连接。")
+
+class TunnelManagerApp:
+    def __init__(self, root: tk.Tk, store: TunnelStore, manager: TunnelManager):
+        self.root = root
+        self.store = store
+        self.manager = manager
+        self.tree: ttk.Treeview
+        self.message = tk.StringVar()
+        self._refresh_after_id: str | None = None
+        self.stat_total = tk.StringVar(value="0")
+        self.stat_connected = tk.StringVar(value="0")
+        self.stat_reconnecting = tk.StringVar(value="0")
+
+        self._configure_style()
+        root.title("SSH 反向隧道管理器")
+        root.geometry("1200x780")
+        root.minsize(900, 620)
+        root.configure(background="#f3f5f9")
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(2, weight=1)
+        root.protocol("WM_DELETE_WINDOW", self._close)
+
+        self._build_header()
+        self._build_stats()
+        self._build_tunnel_list()
+        ttk.Label(root, textvariable=self.message, anchor="w", style="Muted.TLabel").grid(
+            row=3, column=0, sticky="ew", padx=28, pady=(0, 12)
+        )
         self.refresh()
 
-    def _clear_form(self) -> None:
-        for key, variable in self.variables.items():
-            if key == "auth_method":
-                variable.set("默认 SSH 配置 / 密钥")
-            elif key in {"remote_host", "local_host"}:
-                variable.set("127.0.0.1")
-            else:
-                variable.set("")
-        self._update_auth_fields()
+    def _configure_style(self) -> None:
+        style = ttk.Style(self.root)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        background = "#f3f5f9"
+        card = "#ffffff"
+        foreground = "#172033"
+        muted = "#69758b"
+        accent = "#4f46e5"
+        style.configure(".", font=("Segoe UI", 10), background=background, foreground=foreground)
+        style.configure("TFrame", background=background)
+        style.configure("Card.TFrame", background=card)
+        style.configure("TLabel", background=background, foreground=foreground)
+        style.configure("Card.TLabel", background=card, foreground=foreground)
+        style.configure("Muted.TLabel", background=background, foreground=muted)
+        style.configure("Field.TLabel", background=card, foreground="#455168")
+        style.configure("Title.TLabel", font=("Segoe UI", 22, "bold"), background=background)
+        style.configure("Subtitle.TLabel", font=("Segoe UI", 10), foreground=muted)
+        style.configure("DialogTitle.TLabel", font=("Segoe UI", 17, "bold"), background=card)
+        style.configure("StatValue.TLabel", font=("Segoe UI", 22, "bold"), background=card)
+        style.configure("StatCaption.TLabel", foreground=muted, background=card)
+        style.configure("CardTitle.TLabel", font=("Segoe UI", 13, "bold"), background=card)
+        style.configure("Primary.TButton", background=accent, foreground="#ffffff", padding=(15, 9))
+        style.map("Primary.TButton", background=[("active", "#4338ca"), ("disabled", "#a5a2ef")])
+        style.configure("Danger.TButton", foreground="#b42336", padding=(12, 8))
+        style.configure("TButton", padding=(12, 8))
+        style.configure("TEntry", padding=(8, 7), fieldbackground="#ffffff")
+        style.configure("TCombobox", padding=(7, 6), fieldbackground="#ffffff")
+        style.configure(
+            "Treeview",
+            background="#ffffff",
+            fieldbackground="#ffffff",
+            foreground=foreground,
+            rowheight=38,
+            borderwidth=0,
+            font=("Segoe UI", 10),
+        )
+        style.configure(
+            "Modern.Treeview",
+            background="#ffffff",
+            fieldbackground="#ffffff",
+            foreground=foreground,
+            rowheight=40,
+            borderwidth=0,
+            font=("Segoe UI", 10),
+        )
+        style.configure(
+            "Treeview.Heading",
+            background="#f7f8fc",
+            foreground="#58657b",
+            relief="flat",
+            font=("Segoe UI", 9, "bold"),
+            padding=(10, 11),
+        )
+        style.map("Treeview", background=[("selected", "#e7e9ff")], foreground=[("selected", foreground)])
+
+    def _build_header(self) -> None:
+        header = ttk.Frame(self.root)
+        header.grid(row=0, column=0, sticky="ew", padx=28, pady=(24, 10))
+        header.columnconfigure(0, weight=1)
+        ttk.Label(header, text="SSH 反向隧道", style="Title.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        ttk.Label(
+            header,
+            text="集中管理连接 · 自动重连 · 状态一目了然",
+            style="Subtitle.TLabel",
+        ).grid(row=1, column=0, sticky="w", pady=(2, 0))
+        ttk.Button(
+            header, text="＋  添加隧道", style="Primary.TButton", command=self.add_tunnel
+        ).grid(row=0, column=1, rowspan=2, sticky="e")
+
+    def _build_stats(self) -> None:
+        stats = ttk.Frame(self.root)
+        stats.grid(row=1, column=0, sticky="ew", padx=28, pady=(12, 16))
+        for column in range(3):
+            stats.columnconfigure(column, weight=1, uniform="stats")
+        self._stat_card(stats, 0, "全部隧道", self.stat_total, "#4f46e5")
+        self._stat_card(stats, 1, "运行中", self.stat_connected, "#16855b")
+        self._stat_card(stats, 2, "重连中", self.stat_reconnecting, "#b7791f")
+
+    def _stat_card(
+        self, parent: ttk.Frame, column: int, caption: str, value: tk.StringVar, color: str
+    ) -> None:
+        card = ttk.Frame(parent, style="Card.TFrame", padding=(16, 13))
+        card.grid(row=0, column=column, sticky="ew", padx=(0 if column == 0 else 10, 0))
+        ttk.Label(card, textvariable=value, style="StatValue.TLabel", foreground=color).pack(
+            anchor="w"
+        )
+        ttk.Label(card, text=caption, style="StatCaption.TLabel").pack(
+            anchor="w", pady=(3, 0)
+        )
+
+    def _build_tunnel_list(self) -> None:
+        frame = ttk.Frame(self.root, style="Card.TFrame", padding=(18, 16))
+        frame.grid(row=2, column=0, sticky="nsew", padx=28, pady=(0, 12))
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(1, weight=1)
+
+        title_row = ttk.Frame(frame, style="Card.TFrame")
+        title_row.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+        title_row.columnconfigure(0, weight=1)
+        ttk.Label(title_row, text="隧道列表", style="CardTitle.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        ttk.Label(
+            title_row,
+            text="双击隧道即可编辑，也可使用 Ctrl / Shift 多选批量操作",
+            style="Muted.TLabel",
+        ).grid(row=1, column=0, sticky="w", pady=(3, 0))
+        ttk.Button(
+            title_row, text="刷新", command=self.refresh, style="Card.TButton"
+        ).grid(row=0, column=1, rowspan=2, sticky="e")
+
+        columns = ("name", "ssh", "route", "auth", "status")
+        self.tree = ttk.Treeview(
+            frame, columns=columns, show="headings", selectmode="extended",
+            style="Modern.Treeview",
+        )
+        headings = {
+            "name": ("隧道名称", 180),
+            "ssh": ("SSH 服务器", 210),
+            "route": ("远程端口 → 本地服务", 300),
+            "auth": ("认证", 130),
+            "status": ("连接状态", 245),
+        }
+        for column, (title, width) in headings.items():
+            self.tree.heading(column, text=title)
+            self.tree.column(column, width=width, minwidth=90, anchor="w")
+        self.tree.bind("<Double-1>", self._double_click_row)
+        self.tree.grid(row=1, column=0, sticky="nsew")
+
+        scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
+        scrollbar.grid(row=1, column=1, sticky="ns")
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        self.tree.tag_configure("connected", foreground="#16855b")
+        self.tree.tag_configure("reconnecting", foreground="#a56812")
+        self.tree.tag_configure("stopped", foreground="#7b8494")
+
+        actions = ttk.Frame(frame, style="Card.TFrame")
+        actions.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        ttk.Button(actions, text="编辑", command=self.edit_selected).pack(side="left")
+        ttk.Button(
+            actions, text="启用 / 停用", command=self.toggle_selected
+        ).pack(side="left", padx=8)
+        ttk.Button(
+            actions,
+            text="删除",
+            command=self.delete_selected,
+            style="Danger.TButton",
+        ).pack(side="left")
+        ttk.Label(
+            actions, text="选择一条或多条隧道进行操作", style="Muted.TLabel"
+        ).pack(side="right")
+
+    def _double_click_row(self, event) -> None:
+        item = self.tree.identify_row(event.y)
+        if item:
+            self.tree.selection_set(item)
+            self.edit_selected()
+
+    def _show_dialog(self, tunnel=None) -> None:
+        dialog = TunnelDialog(self.root, tunnel)
+        if dialog.payload is None:
+            return
+        self._save_tunnel(dialog.payload, tunnel)
+
+    def add_tunnel(self) -> None:
+        self._show_dialog()
+
+    def edit_selected(self, _event=None) -> None:
+        selected = self.selected_ids()
+        if len(selected) != 1:
+            self.message.set("编辑时请只选择一条隧道。")
+            return
+        tunnel = self.store.get_tunnel(selected[0])
+        if tunnel is None:
+            self.message.set("所选隧道已不存在，请刷新列表。")
+            self.refresh()
+            return
+        self._show_dialog(tunnel)
+
+    def _save_tunnel(self, payload: dict[str, str], existing=None) -> None:
+        tunnel_id = existing.id if existing else str(uuid.uuid4())
+        old_credentials: dict[str, str] = {}
+        new_credentials: dict[str, str] = {}
+        try:
+            if existing:
+                old_credentials = get_credentials(tunnel_id)
+            tunnel, supplied_credentials = parse_tunnel(
+                payload,
+                tunnel_id,
+                allow_missing_password=existing is not None,
+            )
+            if existing and tunnel.auth_method == existing.auth_method:
+                new_credentials.update(old_credentials)
+            new_credentials.update(supplied_credentials)
+            if tunnel.auth_method == "password" and not new_credentials.get("password"):
+                raise ValueError("请填写 SSH 密码，或切换到其他认证方式。")
+            allowed = {
+                "password": {"password"},
+                "key": {"passphrase"},
+            }.get(tunnel.auth_method, set())
+            new_credentials = {
+                key: value
+                for key, value in new_credentials.items()
+                if key in allowed
+            }
+
+            if existing:
+                tunnel = replace(tunnel, enabled=existing.enabled)
+            replace_credentials(tunnel_id, new_credentials)
+            try:
+                if existing:
+                    if not self.store.update_tunnel(tunnel):
+                        raise RuntimeError("隧道已不存在，请刷新后重试。")
+                else:
+                    self.store.add_tunnel(tunnel)
+            except Exception:
+                replace_credentials(tunnel_id, old_credentials)
+                raise
+        except ValueError as error:
+            messagebox.showerror("信息有误", str(error), parent=self.root)
+            return
+        except sqlite3.IntegrityError:
+            messagebox.showerror(
+                "保存失败", "已经存在同名隧道，请修改隧道名称。", parent=self.root
+            )
+            return
+        except Exception as error:
+            LOGGER.exception("保存隧道失败。")
+            messagebox.showerror("保存失败", str(error), parent=self.root)
+            return
+
+        verb = "已更新" if existing else "已添加"
+        self.message.set(f"{verb}隧道“{tunnel.name}”，正在应用连接设置。")
+        self.refresh()
 
     def selected_ids(self) -> list[str]:
         return list(self.tree.selection())
@@ -253,16 +527,24 @@ class TunnelManagerApp:
         self.refresh()
 
     def refresh(self) -> None:
+        if self._refresh_after_id is not None:
+            try:
+                self.root.after_cancel(self._refresh_after_id)
+            except tk.TclError:
+                pass
+            self._refresh_after_id = None
         try:
             tunnels = self.store.list_tunnels()
             statuses = self.manager.statuses()
         except Exception:
             LOGGER.exception("读取隧道列表失败。")
             self.message.set("读取隧道列表失败，请查看日志。")
-            self.root.after(1000, self.refresh)
+            self._refresh_after_id = self.root.after(1000, self.refresh)
             return
 
         existing = set(self.tree.get_children())
+        connected_count = 0
+        reconnecting_count = 0
         auth_labels = {
             "default": "默认 SSH",
             "agent": "SSH agent",
@@ -279,9 +561,14 @@ class TunnelManagerApp:
             status = statuses.get(tunnel.id)
             if not tunnel.enabled:
                 status_text = "已停用"
+                tag = "stopped"
             else:
                 status = status or {"state": "connecting", "attempts": 0}
-                status_text = state_labels.get(status.get("state"), "未知")
+                state = status.get("state")
+                status_text = state_labels.get(state, "未知")
+                tag = state if state in {"connected", "reconnecting"} else ""
+                connected_count += state == "connected"
+                reconnecting_count += state == "reconnecting"
                 if status.get("attempts", 0) > 1:
                     status_text += f"（第 {status['attempts']} 次尝试）"
                 if status.get("error"):
@@ -295,14 +582,21 @@ class TunnelManagerApp:
                 status_text,
             )
             if tunnel.id in existing:
-                self.tree.item(tunnel.id, values=values)
+                self.tree.item(tunnel.id, values=values, tags=(tag,) if tag else ())
                 self.tree.move(tunnel.id, "", index)
                 existing.remove(tunnel.id)
             else:
-                self.tree.insert("", index, iid=tunnel.id, values=values)
+                self.tree.insert(
+                    "", index, iid=tunnel.id, values=values, tags=(tag,) if tag else ()
+                )
         for tunnel_id in existing:
             self.tree.delete(tunnel_id)
-        self.root.after(1000, self.refresh)
+        self.stat_total.set(str(len(tunnels)))
+        self.stat_connected.set(str(connected_count))
+        self.stat_reconnecting.set(str(reconnecting_count))
+        if not tunnels:
+            self.message.set("还没有隧道，点击右上角“添加隧道”开始配置。")
+        self._refresh_after_id = self.root.after(1000, self.refresh)
 
     def _close(self) -> None:
         self.root.destroy()
