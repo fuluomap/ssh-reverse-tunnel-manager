@@ -38,7 +38,8 @@ class TunnelDialog(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         self.bind("<Escape>", lambda _event: self.destroy())
 
-        card = ttk.Frame(self, padding=(24, 20))
+        self.configure(background="#ffffff")
+        card = ttk.Frame(self, style="Surface.TFrame", padding=(24, 20))
         card.grid(sticky="nsew")
         card.columnconfigure(1, weight=1)
         card.columnconfigure(3, weight=1)
@@ -50,7 +51,7 @@ class TunnelDialog(tk.Toplevel):
         ttk.Label(
             card,
             text="连接信息可随时修改；密码和私钥口令由系统密钥库单独保管。",
-            style="Muted.TLabel",
+            style="CardMuted.TLabel",
         ).grid(row=1, column=0, columnspan=4, sticky="w", pady=(0, 16))
 
         self._entry(card, 2, 0, "隧道名称", "name")
@@ -85,7 +86,7 @@ class TunnelDialog(tk.Toplevel):
         ttk.Label(
             card,
             text="远程监听使用 0.0.0.0 会允许其他主机尝试访问该端口。",
-            style="Muted.TLabel",
+            style="CardMuted.TLabel",
         ).grid(row=17, column=0, columnspan=4, sticky="w", pady=(10, 8))
 
         buttons = ttk.Frame(card)
@@ -148,7 +149,7 @@ class TunnelDialog(tk.Toplevel):
     ) -> None:
         self._label(parent, row, pair, label)
         self.variables[key] = tk.StringVar()
-        field = ttk.Frame(parent)
+        field = ttk.Frame(parent, style="Surface.TFrame")
         field.grid(
             row=row * 2 - 1, column=pair * 2, columnspan=2, sticky="ew", padx=(0, 12)
         )
@@ -244,7 +245,7 @@ class TunnelManagerApp:
         root.title("SSH 反向隧道管理器")
         root.geometry("1200x780")
         root.minsize(900, 620)
-        root.configure(background="#f3f5f9")
+        root.configure(background="#f7f7f8")
         root.columnconfigure(0, weight=1)
         root.rowconfigure(2, weight=1)
         root.protocol("WM_DELETE_WINDOW", self._close)
@@ -261,57 +262,64 @@ class TunnelManagerApp:
         style = ttk.Style(self.root)
         if "clam" in style.theme_names():
             style.theme_use("clam")
-        background = "#f3f5f9"
-        card = "#ffffff"
-        foreground = "#172033"
-        muted = "#69758b"
-        accent = "#4f46e5"
+        background = "#f7f7f8"
+        surface = "#ffffff"
+        foreground = "#202127"
+        muted = "#737782"
+        border = "#e7e7ea"
+        accent = "#5e6ad2"
         style.configure(".", font=("Segoe UI", 10), background=background, foreground=foreground)
         style.configure("TFrame", background=background)
-        style.configure("Card.TFrame", background=card)
-        style.configure("TLabel", background=background, foreground=foreground)
-        style.configure("Card.TLabel", background=card, foreground=foreground)
-        style.configure("Muted.TLabel", background=background, foreground=muted)
-        style.configure("Field.TLabel", background=card, foreground="#455168")
-        style.configure("Title.TLabel", font=("Segoe UI", 22, "bold"), background=background)
-        style.configure("Subtitle.TLabel", font=("Segoe UI", 10), foreground=muted)
-        style.configure("DialogTitle.TLabel", font=("Segoe UI", 17, "bold"), background=card)
-        style.configure("StatValue.TLabel", font=("Segoe UI", 22, "bold"), background=card)
-        style.configure("StatCaption.TLabel", foreground=muted, background=card)
-        style.configure("CardTitle.TLabel", font=("Segoe UI", 13, "bold"), background=card)
-        style.configure("Primary.TButton", background=accent, foreground="#ffffff", padding=(15, 9))
-        style.map("Primary.TButton", background=[("active", "#4338ca"), ("disabled", "#a5a2ef")])
-        style.configure("Danger.TButton", foreground="#b42336", padding=(12, 8))
-        style.configure("TButton", padding=(12, 8))
-        style.configure("TEntry", padding=(8, 7), fieldbackground="#ffffff")
-        style.configure("TCombobox", padding=(7, 6), fieldbackground="#ffffff")
+        style.configure("Surface.TFrame", background=surface)
         style.configure(
-            "Treeview",
-            background="#ffffff",
-            fieldbackground="#ffffff",
-            foreground=foreground,
-            rowheight=38,
-            borderwidth=0,
-            font=("Segoe UI", 10),
+            "Card.TFrame",
+            background=surface,
+            bordercolor=border,
+            borderwidth=1,
+            relief="solid",
         )
+        style.configure("TLabel", background=background, foreground=foreground)
+        style.configure("Card.TLabel", background=surface, foreground=foreground)
+        style.configure("Muted.TLabel", background=background, foreground=muted)
+        style.configure("CardMuted.TLabel", background=surface, foreground=muted)
+        style.configure("Field.TLabel", background=surface, foreground="#484a54")
+        style.configure("Title.TLabel", font=("Segoe UI", 21, "bold"), background=background)
+        style.configure("Subtitle.TLabel", font=("Segoe UI", 10), foreground=muted)
+        style.configure("DialogTitle.TLabel", font=("Segoe UI", 16, "bold"), background=surface)
+        style.configure("StatValue.TLabel", font=("Segoe UI", 14, "bold"), background=surface)
+        style.configure("StatCaption.TLabel", foreground=muted, background=surface)
+        style.configure("CardTitle.TLabel", font=("Segoe UI", 12, "bold"), background=surface)
+        style.configure(
+            "Primary.TButton", background=accent, foreground="#ffffff", padding=(13, 8)
+        )
+        style.map("Primary.TButton", background=[("active", "#4f5cc7")])
+        style.configure("Danger.TButton", foreground="#c44755", padding=(10, 7))
+        style.configure("TButton", padding=(10, 7), bordercolor=border)
+        style.configure("TEntry", padding=(8, 7), fieldbackground=surface)
+        style.configure("TCombobox", padding=(7, 6), fieldbackground=surface)
         style.configure(
             "Modern.Treeview",
-            background="#ffffff",
-            fieldbackground="#ffffff",
+            background=surface,
+            fieldbackground=surface,
             foreground=foreground,
-            rowheight=40,
+            rowheight=36,
             borderwidth=0,
             font=("Segoe UI", 10),
         )
         style.configure(
-            "Treeview.Heading",
-            background="#f7f8fc",
-            foreground="#58657b",
+            "Modern.Treeview.Heading",
+            background="#fbfbfc",
+            foreground=muted,
             relief="flat",
+            bordercolor=border,
             font=("Segoe UI", 9, "bold"),
-            padding=(10, 11),
+            padding=(10, 9),
         )
-        style.map("Treeview", background=[("selected", "#e7e9ff")], foreground=[("selected", foreground)])
+        style.map(
+            "Modern.Treeview",
+            background=[("selected", "#eeeffb")],
+            foreground=[("selected", foreground)],
+        )
 
     def _build_header(self) -> None:
         header = ttk.Frame(self.root)
@@ -322,7 +330,7 @@ class TunnelManagerApp:
         )
         ttk.Label(
             header,
-            text="集中管理连接 · 自动重连 · 状态一目了然",
+            text="集中管理连接，断线自动恢复",
             style="Subtitle.TLabel",
         ).grid(row=1, column=0, sticky="w", pady=(2, 0))
         ttk.Button(
@@ -330,24 +338,28 @@ class TunnelManagerApp:
         ).grid(row=0, column=1, rowspan=2, sticky="e")
 
     def _build_stats(self) -> None:
-        stats = ttk.Frame(self.root)
-        stats.grid(row=1, column=0, sticky="ew", padx=28, pady=(12, 16))
-        for column in range(3):
-            stats.columnconfigure(column, weight=1, uniform="stats")
-        self._stat_card(stats, 0, "全部隧道", self.stat_total, "#4f46e5")
-        self._stat_card(stats, 1, "运行中", self.stat_connected, "#16855b")
-        self._stat_card(stats, 2, "重连中", self.stat_reconnecting, "#b7791f")
+        stats = ttk.Frame(self.root, style="Card.TFrame", padding=(14, 8))
+        stats.grid(row=1, column=0, sticky="ew", padx=28, pady=(14, 12))
+        self._stat_item(stats, 0, "全部", self.stat_total, "#5e6ad2")
+        ttk.Separator(stats, orient="vertical").grid(
+            row=0, column=1, sticky="ns", padx=16
+        )
+        self._stat_item(stats, 2, "运行中", self.stat_connected, "#25875a")
+        ttk.Separator(stats, orient="vertical").grid(
+            row=0, column=3, sticky="ns", padx=16
+        )
+        self._stat_item(stats, 4, "重连中", self.stat_reconnecting, "#a96b17")
 
-    def _stat_card(
+    def _stat_item(
         self, parent: ttk.Frame, column: int, caption: str, value: tk.StringVar, color: str
     ) -> None:
-        card = ttk.Frame(parent, style="Card.TFrame", padding=(16, 13))
-        card.grid(row=0, column=column, sticky="ew", padx=(0 if column == 0 else 10, 0))
-        ttk.Label(card, textvariable=value, style="StatValue.TLabel", foreground=color).pack(
-            anchor="w"
+        item = ttk.Frame(parent, style="Surface.TFrame")
+        item.grid(row=0, column=column, sticky="w")
+        ttk.Label(item, textvariable=value, style="StatValue.TLabel", foreground=color).pack(
+            side="left"
         )
-        ttk.Label(card, text=caption, style="StatCaption.TLabel").pack(
-            anchor="w", pady=(3, 0)
+        ttk.Label(item, text=caption, style="StatCaption.TLabel").pack(
+            side="left", padx=(6, 0)
         )
 
     def _build_tunnel_list(self) -> None:
@@ -356,7 +368,7 @@ class TunnelManagerApp:
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(1, weight=1)
 
-        title_row = ttk.Frame(frame, style="Card.TFrame")
+        title_row = ttk.Frame(frame, style="Surface.TFrame")
         title_row.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 12))
         title_row.columnconfigure(0, weight=1)
         ttk.Label(title_row, text="隧道列表", style="CardTitle.TLabel").grid(
@@ -365,7 +377,7 @@ class TunnelManagerApp:
         ttk.Label(
             title_row,
             text="双击隧道即可编辑，也可使用 Ctrl / Shift 多选批量操作",
-            style="Muted.TLabel",
+            style="CardMuted.TLabel",
         ).grid(row=1, column=0, sticky="w", pady=(3, 0))
         ttk.Button(
             title_row, text="刷新", command=self.refresh, style="Card.TButton"
@@ -396,7 +408,7 @@ class TunnelManagerApp:
         self.tree.tag_configure("reconnecting", foreground="#a56812")
         self.tree.tag_configure("stopped", foreground="#7b8494")
 
-        actions = ttk.Frame(frame, style="Card.TFrame")
+        actions = ttk.Frame(frame, style="Surface.TFrame")
         actions.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(12, 0))
         ttk.Button(actions, text="编辑", command=self.edit_selected).pack(side="left")
         ttk.Button(
@@ -409,7 +421,7 @@ class TunnelManagerApp:
             style="Danger.TButton",
         ).pack(side="left")
         ttk.Label(
-            actions, text="选择一条或多条隧道进行操作", style="Muted.TLabel"
+            actions, text="选择一条或多条隧道进行操作", style="CardMuted.TLabel"
         ).pack(side="right")
 
     def _double_click_row(self, event) -> None:
