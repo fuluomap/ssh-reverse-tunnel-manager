@@ -61,6 +61,18 @@ class TunnelDatabaseTests(unittest.TestCase):
             parse_tunnel({**base, "auth_method": "password"}, "id")
         with self.assertRaisesRegex(ValueError, "私钥文件"):
             parse_tunnel({**base, "auth_method": "key"}, "id")
+        tunnel, credentials = parse_tunnel(
+            {
+                **base,
+                "auth_method": "key",
+                "key_file": "~/.ssh/id_ed25519",
+                "passphrase": "key-passphrase",
+            },
+            "key-id",
+        )
+        self.assertEqual(tunnel.auth_method, "key")
+        self.assertEqual(tunnel.key_file, "~/.ssh/id_ed25519")
+        self.assertEqual(credentials, {"passphrase": "key-passphrase"})
 
     def test_duplicate_names_are_rejected(self):
         tunnel, _ = parse_tunnel(

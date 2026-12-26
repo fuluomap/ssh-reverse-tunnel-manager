@@ -19,7 +19,7 @@ LOGGER = logging.getLogger(__name__)
 AUTH_METHODS = {
     "默认 SSH 配置 / 密钥": "default",
     "SSH agent": "agent",
-    "私钥文件": "key",
+    "SSH 公钥认证": "key",
     "密码": "password",
 }
 
@@ -50,7 +50,7 @@ class TunnelDialog(tk.Toplevel):
         ).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 4))
         ttk.Label(
             card,
-            text="连接信息可随时修改；密码和私钥口令由系统密钥库单独保管。",
+            text="公钥认证使用本地私钥签名；对应 .pub 公钥需预先添加到服务器 authorized_keys。",
             style="CardMuted.TLabel",
         ).grid(row=1, column=0, columnspan=4, sticky="w", pady=(0, 16))
 
@@ -214,7 +214,9 @@ class TunnelDialog(tk.Toplevel):
             self.entries[key].configure(state="normal" if active else "disabled")
 
     def _choose_key_file(self) -> None:
-        path = filedialog.askopenfilename(parent=self, title="选择 SSH 私钥")
+        path = filedialog.askopenfilename(
+            parent=self, title="选择用于公钥认证的 SSH 私钥"
+        )
         if path:
             self.variables["key_file"].set(path)
 
@@ -560,7 +562,7 @@ class TunnelManagerApp:
         auth_labels = {
             "default": "默认 SSH",
             "agent": "SSH agent",
-            "key": "私钥",
+            "key": "公钥认证",
             "password": "密码",
         }
         state_labels = {
