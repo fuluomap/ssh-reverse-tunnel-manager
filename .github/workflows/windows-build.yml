@@ -47,7 +47,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package | Out-Null
-          Copy-Item dist/ssh-reverse-tunnel-manager/ssh-reverse-tunnel-manager.exe package/
+          Copy-Item dist/ssh-reverse-tunnel-manager.exe package/
           Copy-Item README.md package/使用说明.md
           $hash = (Get-FileHash package/ssh-reverse-tunnel-manager.exe -Algorithm SHA256).Hash.ToLower()
           Set-Content -Path package/SHA256SUMS.txt -Value "$hash  ssh-reverse-tunnel-manager.exe" -Encoding ascii
