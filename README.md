@@ -32,6 +32,12 @@ python -m ssh_reverse_tunnel_manager
 
 Windows 下使用 `.venv\Scripts\activate` 激活虚拟环境，然后执行相同的启动命令。
 
+也可以从 GitHub 仓库的 **Actions → Windows 桌面版构建** 下载预构建程序。下载并解压
+`ssh-reverse-tunnel-manager-windows-x64.zip` 后，双击
+`ssh-reverse-tunnel-manager.exe` 即可启动；`使用说明.md` 提供中文说明，
+`SHA256SUMS.txt` 提供程序的 SHA-256 校验值。Windows 首次运行时，系统可能会显示未知发布者
+提示；请仅在确认下载来源和校验值后运行。
+
 ## 添加隧道
 
 在程序窗口中填写：
